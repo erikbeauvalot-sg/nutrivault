@@ -143,7 +143,11 @@ const LoginPage = () => {
 
       navigateAfterLogin(userData);
     } catch (err) {
-      setError(err.error || t('auth.invalidCredentials'));
+      if (err.status === 429) {
+        setError(t('auth.tooManyAttempts', 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.'));
+      } else {
+        setError(err.error || t('auth.invalidCredentials'));
+      }
     } finally {
       setLoading(false);
     }

@@ -87,8 +87,7 @@ exports.trackPageView = async (req, res, next) => {
 
     // Get client info
     const userAgent = req.headers['user-agent'];
-    const forwardedFor = req.headers['x-forwarded-for'];
-    const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : req.ip;
+    const ip = req.ip;
 
     // Parse user agent
     const { deviceType, browser, os } = parseUserAgent(userAgent);

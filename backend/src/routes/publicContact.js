@@ -8,7 +8,7 @@ const RATE_LIMIT_WINDOW = 15 * 60 * 1000;
 const RATE_LIMIT_MAX = 5;
 
 function rateLimit(req, res, next) {
-  const ip = req.headers['x-forwarded-for'] || req.ip;
+  const ip = req.ip;
   const now = Date.now();
   const entry = rateLimitMap.get(ip);
 

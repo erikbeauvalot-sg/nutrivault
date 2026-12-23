@@ -17,6 +17,7 @@ const rateLimit = require('express-rate-limit');
 const authController = require('../controllers/authController');
 const { body, param } = require('express-validator');
 const authenticate = require('../middleware/authenticate');
+const { authLimiter } = require('../middleware/rateLimiter');
 
 // Rate limiter for password reset endpoints (5 per 15 min per IP)
 const passwordResetLimiter = rateLimit({
@@ -28,9 +29,11 @@ const passwordResetLimiter = rateLimit({
 /**
  * POST /api/auth/login
  * Public endpoint - No authentication required
+ * Rate limited: 10 failed attempts per IP per 15 minutes
  */
 router.post(
   '/login',
+  authLimiter,
   [
     body('username')
       .notEmpty()

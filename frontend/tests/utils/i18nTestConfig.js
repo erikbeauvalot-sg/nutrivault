@@ -40,6 +40,7 @@ const resources = {
       'auth.forgotPassword': 'Forgot password?',
       'auth.loginButton': 'Sign In',
       'auth.loginError': 'Invalid credentials',
+      'auth.tooManyAttempts': 'Too many login attempts. Please try again in 15 minutes.',
 
       // Navigation
       'nav.dashboard': 'Dashboard',

@@ -49,7 +49,7 @@ function recordPasswordAttempt(ip) {
  */
 function getRequestMetadata(req) {
   return {
-    ip: req.ip || req.connection?.remoteAddress || req.headers['x-forwarded-for']?.split(',')[0],
+    ip: req.ip || req.connection?.remoteAddress,
     userAgent: req.get('user-agent')
   };
 }

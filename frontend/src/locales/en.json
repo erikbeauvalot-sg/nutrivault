@@ -990,6 +990,7 @@
     "emailPlaceholder": "your@email.com",
     "loginButton": "Sign In",
     "invalidCredentials": "Invalid username or password",
+    "tooManyAttempts": "Too many login attempts. Please try again in 15 minutes.",
     "loginRequired": "Please log in to continue",
     "usernameOrEmail": "Username or email"
   },

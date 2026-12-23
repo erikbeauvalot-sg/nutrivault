@@ -32,7 +32,8 @@ export const login = async (username, password, rememberMe = false) => {
 
     return user;
   } catch (error) {
-    throw error.response?.data || { error: 'Login failed' };
+    // Keep the HTTP status so the login page can explain a 429 (too many attempts)
+    throw { ...(error.response?.data || { error: 'Login failed' }), status: error.response?.status };
   }
 };
 

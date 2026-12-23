@@ -23,6 +23,24 @@ class AuthService {
   async login(username, password, rememberMe = false, options = {}, ipAddress = null) {
     // ipAddress is passed separately for Discord notifications; options.ipAddress is also set below
     ipAddress = options.ipAddress || ipAddress;
+    const userAgent = options.userAgent || null;
+
+    // Audit a failed login. Never records the password, and records the typed
+    // username only when it matches an account (it may be a mistyped password).
+    // Fire-and-forget: an audit error must not change the login response.
+    const auditLoginFailed = (failedUser, reason) => {
+      auditService.log({
+        user_id: failedUser ? failedUser.id : null,
+        username: failedUser ? failedUser.username : 'inconnu',
+        action: 'LOGIN_FAILED',
+        resource_type: 'users',
+        resource_id: failedUser ? failedUser.id : null,
+        ip_address: ipAddress || null,
+        user_agent: userAgent,
+        error_message: reason
+      }).catch(() => {});
+    };
+
     try {
       // Find user by username, or by email (for patient portal login)
       let user = await db.User.findOne({
@@ -94,11 +112,13 @@ class AuthService {
           ipAddress,
           reason: 'Utilisateur inconnu'
         }).catch(() => {});
+        auditLoginFailed(null, 'Utilisateur inconnu');
         throw new Error('Invalid credentials');
       }
 
       // Check if account is active
       if (!user.is_active) {
+        auditLoginFailed(user, 'Compte désactivé');
         throw new Error('Account is deactivated');
       }
 
@@ -111,6 +131,7 @@ class AuthService {
           ipAddress,
           reason: `Compte verrouillé encore ${minutesRemaining} min`
         }).catch(() => {});
+        auditLoginFailed(user, `Compte verrouillé encore ${minutesRemaining} min`);
         throw new Error(`Account is locked. Try again in ${minutesRemaining} minutes`);
       }
 
@@ -131,6 +152,7 @@ class AuthService {
           reason: isNowLocked ? `Compte verrouillé après ${attempts} tentatives` : 'Mot de passe incorrect',
           attemptCount: attempts
         }).catch(() => {});
+        auditLoginFailed(user, isNowLocked ? `Mot de passe incorrect, compte verrouillé après ${attempts} tentatives` : 'Mot de passe incorrect');
         throw new Error('Invalid credentials');
       }
 
@@ -147,7 +169,9 @@ class AuthService {
         username: user.username,
         action: 'LOGIN',
         resource_type: 'users',
-        resource_id: user.id
+        resource_id: user.id,
+        ip_address: ipAddress || null,
+        user_agent: userAgent
       }).catch(() => {});
 
       // Generate token pair

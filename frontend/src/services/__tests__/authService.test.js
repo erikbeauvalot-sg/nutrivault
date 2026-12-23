@@ -78,6 +78,17 @@ describe('AuthService', () => {
       });
     });
 
+    it('should keep the HTTP status on login failure (429 rate limit)', async () => {
+      api.post.mockRejectedValue({
+        response: {
+          status: 429,
+          data: { success: false, error: 'Too many authentication attempts. Please try again later.' }
+        }
+      });
+
+      await expect(login('admin', 'wrong')).rejects.toMatchObject({ status: 429 });
+    });
+
     it('should default rememberMe to false', async () => {
       api.post.mockResolvedValue({
         data: {

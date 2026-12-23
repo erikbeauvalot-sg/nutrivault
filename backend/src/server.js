@@ -7,6 +7,9 @@ const db = require('../../models');
 const schedulerService = require('./services/scheduler.service');
 
 const app = express();
+// nginx on the same host sets X-Forwarded-For: trust only a loopback proxy,
+// so req.ip is the real client and the start of the header cannot be forged
+app.set('trust proxy', 'loopback');
 const PORT = process.env.PORT || 3002;
 
 // CORS Configuration

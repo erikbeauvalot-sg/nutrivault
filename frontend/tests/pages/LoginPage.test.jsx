@@ -172,6 +172,20 @@ describe('LoginPage', () => {
       });
     });
 
+    it('should explain a rate limit (429) instead of showing the raw error', async () => {
+      const user = userEvent.setup();
+      mockLogin.mockRejectedValue({ error: 'Too many authentication attempts. Please try again later.', status: 429 });
+      renderLoginPage();
+
+      await user.type(screen.getByLabelText(/username or email/i), 'testuser');
+      await user.type(screen.getByLabelText(/password/i), 'wrongpassword');
+      await user.click(screen.getByRole('button', { name: /sign in/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/too many login attempts.*15 minutes/i)).toBeInTheDocument();
+      });
+    });
+
     it('should disable form while loading', async () => {
       const user = userEvent.setup();
       // Make login hang

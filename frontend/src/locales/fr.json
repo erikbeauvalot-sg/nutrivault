@@ -1016,6 +1016,7 @@
     "emailPlaceholder": "votre@email.com",
     "loginButton": "Se connecter",
     "invalidCredentials": "Nom d'utilisateur ou mot de passe invalide",
+    "tooManyAttempts": "Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.",
     "loginRequired": "Veuillez vous connecter pour continuer",
     "usernameOrEmail": "Nom d'utilisateur ou email"
   },

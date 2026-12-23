@@ -5,11 +5,12 @@ const rateLimit = require('express-rate-limit');
  * Implements different rate limits for different types of requests
  */
 
-// Auth rate limiter: 5 attempts per 15 minutes
-// After hitting the limit, the IP is auto-blacklisted.
+// Login rate limiter: 10 failed attempts per IP per 15 minutes, then 429.
+// The IP is NOT blacklisted: a user who mistypes only has to wait.
+// The manual blacklist (ipBlacklistMiddleware) still applies.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 requests per window
+  max: 10, // 10 failed attempts per window
   message: {
     success: false,
     error: 'Too many authentication attempts. Please try again later.'
@@ -17,14 +18,7 @@ const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true, // Don't count successful logins
-  skip: (req) => req.method === 'GET', // Skip GET requests
-  handler: (req, res, next, options) => {
-    // Auto-blacklist the IP after rate limit is hit
-    const { autoBlacklistIp } = require('./ipBlacklist');
-    const ip = req.ip || req.connection?.remoteAddress || '';
-    autoBlacklistIp(ip.replace(/^::ffff:/, ''), 'Trop de tentatives de connexion (rate limit déclenché)');
-    res.status(options.statusCode).json(options.message);
-  }
+  skip: (req) => req.method === 'GET' // Skip GET requests
 });
 
 // API rate limiter: 100 requests per 15 minutes
