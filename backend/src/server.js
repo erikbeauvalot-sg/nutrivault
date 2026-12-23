@@ -413,7 +413,9 @@ db.sequelize.sync()
 
     const appVersion = process.env.APP_VERSION || require('../../package.json').version || 'dev';
     console.log(`Starting server on port ${PORT}...`);
-    app.listen(PORT, '0.0.0.0', () => {
+    // HOST=127.0.0.1 in production keeps the API reachable only through nginx
+    const HOST = process.env.HOST || '0.0.0.0';
+    app.listen(PORT, HOST, () => {
       console.log('');
       console.log('═══════════════════════════════════════════════════════');
       console.log(`  NutriVault Server v${appVersion}`);
