@@ -125,10 +125,13 @@ describe('Auth API', () => {
   });
 
   // ========================================
-  // POST /api/auth/register
+  // POST /api/auth/register (removed: accounts are created by admins only)
   // ========================================
   describe('POST /api/auth/register', () => {
-    it('should register a new user with valid data', async () => {
+    it('returns 404 and creates no user', async () => {
+      const db = testDb.getDb();
+      const before = await db.User.count();
+
       const res = await request(app)
         .post('/api/auth/register')
         .send({
@@ -139,70 +142,10 @@ describe('Auth API', () => {
           lastName: 'User'
         });
 
-      expect(res.status).toBe(201);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data).toHaveProperty('user');
-      expect(res.body.data.user.email).toBe('newuser@test.com');
-    });
-
-    it('should reject registration with duplicate email', async () => {
-      const existingUser = await testAuth.createAdmin({
-        email: 'duplicate@test.com'
-      });
-
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'anotheruser',
-          email: 'duplicate@test.com',
-          password: 'ValidPass123!',
-          firstName: 'Another',
-          lastName: 'User'
-        });
-
-      expect([400, 409]).toContain(res.status);
-      expect(res.body.success).toBe(false);
-    });
-
-    it('should reject registration with weak password', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'weakpass',
-          email: 'weakpass@test.com',
-          password: '123',
-          firstName: 'Weak',
-          lastName: 'Password'
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.success).toBe(false);
-    });
-
-    it('should reject registration without required fields', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          email: 'incomplete@test.com'
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.success).toBe(false);
-    });
-
-    it('should reject registration with invalid email', async () => {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: 'invalidemail',
-          email: 'not-an-email',
-          password: 'ValidPass123!',
-          firstName: 'Invalid',
-          lastName: 'Email'
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.success).toBe(false);
+      expect(res.status).toBe(404);
+      expect(res.body.data).toBeUndefined();
+      expect(await db.User.count()).toBe(before);
+      expect(await db.User.findOne({ where: { username: 'newuser123' } })).toBeNull();
     });
   });
 

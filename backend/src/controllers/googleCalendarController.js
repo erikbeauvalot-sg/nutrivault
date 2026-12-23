@@ -39,12 +39,21 @@ exports.getAuthUrl = async (req, res) => {
  */
 exports.handleCallback = async (req, res) => {
   try {
-    const { code, state: userId } = req.query;
+    const { code, state } = req.query;
 
-    if (!code || !userId) {
+    if (!code || !state) {
       return res.status(400).json({
         success: false,
         error: 'Missing authorization code or user ID'
+      });
+    }
+
+    // The state must be the signed, unexpired value created by getAuthUrl
+    const userId = googleCalendarService.verifyOAuthState(state);
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid or expired authorization state. Please try connecting again.'
       });
     }
 

@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET;
@@ -50,7 +51,9 @@ function signAccessToken(userId, userData = {}, rememberMe = false) {
 function signRefreshToken(userId) {
   const payload = {
     sub: userId,
-    type: 'refresh'
+    type: 'refresh',
+    // Unique ID: two tokens issued in the same second must still differ
+    jti: crypto.randomUUID()
   };
 
   return jwt.sign(payload, REFRESH_TOKEN_SECRET, {

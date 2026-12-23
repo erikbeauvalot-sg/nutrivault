@@ -6,6 +6,7 @@
  */
 
 const { google } = require('googleapis');
+const jwt = require('jsonwebtoken');
 const db = require('../../../models');
 const User = db.User;
 const Visit = db.Visit;
@@ -57,6 +58,35 @@ function getOAuth2Client(user) {
  * @param {string} userId - User ID
  * @returns {string} Authorization URL
  */
+// OAuth "state" sent to Google and returned to /api/calendar/callback.
+// It is signed and short-lived so the public callback cannot be made to link
+// a Google account to a user chosen by the caller (a raw user ID could be forged).
+const OAUTH_STATE_PURPOSE = 'google_calendar_oauth';
+const OAUTH_STATE_EXPIRATION = '15m';
+
+function signOAuthState(userId) {
+  return jwt.sign({ sub: userId, purpose: OAUTH_STATE_PURPOSE }, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: OAUTH_STATE_EXPIRATION
+  });
+}
+
+/**
+ * Verify the OAuth state returned by Google
+ * @param {string} state - Signed state from the callback query
+ * @returns {string|null} User ID, or null if the state is missing, forged or expired
+ */
+function verifyOAuthState(state) {
+  if (!state || typeof state !== 'string') return null;
+  try {
+    const decoded = jwt.verify(state, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (decoded.purpose !== OAUTH_STATE_PURPOSE || !decoded.sub) return null;
+    return decoded.sub;
+  } catch (error) {
+    return null;
+  }
+}
+
 function getAuthUrl(userId) {
   const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${process.env.FRONTEND_URL}/settings/calendar-sync`;
 
@@ -77,7 +107,7 @@ function getAuthUrl(userId) {
   const authUrl = oauth2Client.generateAuthUrl({
     access_type: 'offline',
     scope: SCOPES,
-    state: userId, // Pass user ID in state parameter
+    state: signOAuthState(userId), // Signed user ID, checked by verifyOAuthState
     prompt: 'consent' // Force consent screen to get refresh token
   });
 
@@ -1193,6 +1223,8 @@ async function getUserCalendars(userId) {
 
 module.exports = {
   getAuthUrl,
+  signOAuthState,
+  verifyOAuthState,
   getTokensFromCode,
   saveUserTokens,
   createOrUpdateCalendarEvent,

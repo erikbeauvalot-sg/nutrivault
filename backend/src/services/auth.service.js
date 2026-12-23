@@ -8,6 +8,16 @@ const { sendEmail } = require('./email.service');
 const discordService = require('./discord.service');
 const { resolveHomePage } = require('../helpers/homePage');
 
+/**
+ * Hash a refresh token for storage and lookup.
+ * SHA-256 of the whole token: bcrypt only reads the first 72 bytes, which for
+ * our JWTs are the same for every token of a user, so it cannot tell them apart.
+ * Refresh tokens are long random JWTs, so a fast unsalted hash is safe here.
+ */
+function hashRefreshToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
 const MAX_LOGIN_ATTEMPTS = parseInt(process.env.MAX_LOGIN_ATTEMPTS) || 5;
 const LOCKOUT_DURATION_MINUTES = parseInt(process.env.LOCKOUT_DURATION_MINUTES) || 30;
 
@@ -178,7 +188,7 @@ class AuthService {
       const tokens = generateTokenPair(user, rememberMe);
 
       // Store refresh token in database (hashed)
-      const refreshTokenHash = await bcrypt.hash(tokens.refreshToken, 10);
+      const refreshTokenHash = hashRefreshToken(tokens.refreshToken);
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + 30); // 30 days from now
 
@@ -189,6 +199,11 @@ class AuthService {
         user_agent: options.userAgent || null,
         ip_address: options.ipAddress || null
       });
+
+      // Housekeeping: drop this user's expired refresh tokens (never blocks login)
+      db.RefreshToken.destroy({
+        where: { user_id: user.id, expires_at: { [Op.lt]: new Date() } }
+      }).catch(() => {});
 
       return {
         user: {
@@ -213,24 +228,20 @@ class AuthService {
    * @param {string} userId - User ID
    */
   async logout(refreshToken, userId) {
-    // Find all refresh tokens for this user
-    const tokens = await db.RefreshToken.findAll({
+    const tokenRecord = await db.RefreshToken.findOne({
       where: {
+        token_hash: hashRefreshToken(refreshToken),
         user_id: userId,
         is_revoked: false
       }
     });
 
-    // Check each token hash
-    for (const tokenRecord of tokens) {
-      const matches = await bcrypt.compare(refreshToken, tokenRecord.token_hash);
-      if (matches) {
-        await tokenRecord.update({
-          is_revoked: true,
-          revoked_at: new Date()
-        });
-        return true;
-      }
+    if (tokenRecord) {
+      await tokenRecord.update({
+        is_revoked: true,
+        revoked_at: new Date()
+      });
+      return true;
     }
 
     // Token not found - throw error for consistency
@@ -274,29 +285,22 @@ class AuthService {
       throw new Error('User not found or inactive');
     }
 
-    // Find refresh token in database and validate
-    const tokens = await db.RefreshToken.findAll({
+    // Find this exact refresh token in database: it must exist, belong to the
+    // user and not be revoked (a revoked token is refused even if its JWT is valid)
+    const validToken = await db.RefreshToken.findOne({
       where: {
+        token_hash: hashRefreshToken(refreshToken),
         user_id: user.id,
         is_revoked: false
       }
     });
 
-    let validToken = null;
-    for (const tokenRecord of tokens) {
-      const matches = await bcrypt.compare(refreshToken, tokenRecord.token_hash);
-      if (matches) {
-        // Check if expired
-        if (new Date(tokenRecord.expires_at) < new Date()) {
-          throw new Error('Refresh token expired');
-        }
-        validToken = tokenRecord;
-        break;
-      }
-    }
-
     if (!validToken) {
       throw new Error('Invalid refresh token');
+    }
+
+    if (new Date(validToken.expires_at) < new Date()) {
+      throw new Error('Refresh token expired');
     }
 
     // Revoke old refresh token (token rotation)
@@ -309,7 +313,7 @@ class AuthService {
     const newTokens = generateTokenPair(user);
 
     // Store new refresh token
-    const refreshTokenHash = await bcrypt.hash(newTokens.refreshToken, 10);
+    const refreshTokenHash = hashRefreshToken(newTokens.refreshToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
 
@@ -645,103 +649,6 @@ L'équipe NutriVault
     return true;
   }
 
-  /**
-   * Register a new dietitian user
-   * @param {Object} userData - User registration data
-   * @param {string} userData.username - Username
-   * @param {string} userData.email - Email address
-   * @param {string} userData.password - Plain text password
-   * @param {string} userData.firstName - First name
-   * @param {string} userData.lastName - Last name
-   * @param {string} userData.phone - Phone number (optional)
-   * @returns {Object} Created user object with tokens
-   */
-  async register(userData) {
-    const { username, email, password, firstName, lastName, phone } = userData;
-
-    try {
-
-      // Check if username already exists
-      const existingUsername = await db.User.findOne({
-        where: { username }
-      });
-
-      if (existingUsername) {
-        throw new Error('Username already exists');
-      }
-
-      // Check if email already exists among non-PATIENT users
-      // (patients and dietitians can share the same email)
-      const patientRole = await db.Role.findOne({ where: { name: 'PATIENT' } });
-      const emailWhere = { email };
-      if (patientRole) {
-        emailWhere.role_id = { [db.Sequelize.Op.ne]: patientRole.id };
-      }
-      const existingEmail = await db.User.findOne({ where: emailWhere });
-
-      if (existingEmail) {
-        throw new Error('Email already exists');
-      }
-
-      // Get DIETITIAN role
-      const dietitianRole = await db.Role.findOne({
-        where: { name: 'DIETITIAN' }
-      });
-
-      if (!dietitianRole) {
-        throw new Error('DIETITIAN role not found. Please run database seeders first.');
-      }
-
-      // Hash password
-      const saltRounds = 12;
-      const passwordHash = await bcrypt.hash(password, saltRounds);
-
-      // Create user
-      const newUser = await db.User.create({
-        username,
-        email,
-        password_hash: passwordHash,
-        first_name: firstName,
-        last_name: lastName,
-        phone: phone || null,
-        role_id: dietitianRole.id,
-        is_active: true,
-        failed_login_attempts: 0,
-        locked_until: null,
-        last_login: null
-      });
-
-      // Generate tokens for immediate login
-      const tokens = await generateTokenPair(newUser);
-
-      // Fetch user with role and permissions for response
-      const userWithRole = await db.User.findOne({
-        where: { id: newUser.id },
-        include: [
-          {
-            model: db.Role,
-            as: 'role',
-            include: [
-              {
-                model: db.Permission,
-                as: 'permissions',
-                through: { attributes: [] }
-              }
-            ]
-          }
-        ]
-      });
-
-      return {
-        user: userWithRole,
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken
-      };
-
-    } catch (error) {
-      throw error;
-    }
-  }
 }
 
 module.exports = new AuthService();

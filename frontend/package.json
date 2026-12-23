@@ -1,6 +1,6 @@
 {
   "name": "nutrivault-frontend",
-  "version": "8.9.7",
+  "version": "8.9.8",
   "description": "NutriVault Frontend - POC",
   "type": "module",
   "scripts": {

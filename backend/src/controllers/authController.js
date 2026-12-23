@@ -72,70 +72,6 @@ class AuthController {
   }
 
   /**
-   * Register - POST /api/auth/register
-   * @param {Object} req.body.username - Username
-   * @param {Object} req.body.email - Email address
-   * @param {Object} req.body.password - Password
-   * @param {Object} req.body.firstName - First name
-   * @param {Object} req.body.lastName - Last name
-   * @param {Object} req.body.phone - Phone number (optional)
-   * @returns {Object} { success, data: { user, accessToken, refreshToken } }
-   */
-  async register(req, res, next) {
-    try {
-      // Validate request
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({
-          success: false,
-          error: 'Validation failed',
-          details: errors.array()
-        });
-      }
-
-      const { username, email, password, firstName, lastName, phone } = req.body;
-
-      const result = await authService.register({
-        username,
-        email,
-        password,
-        firstName,
-        lastName,
-        phone
-      });
-
-      res.status(201).json({
-        success: true,
-        data: result
-      });
-    } catch (error) {
-      // Handle specific registration errors
-      if (error.message === 'Username already exists') {
-        return res.status(409).json({
-          success: false,
-          error: 'Username already exists'
-        });
-      }
-
-      if (error.message === 'Email already exists') {
-        return res.status(409).json({
-          success: false,
-          error: 'Email already exists'
-        });
-      }
-
-      if (error.message.includes('DIETITIAN role not found')) {
-        return res.status(500).json({
-          success: false,
-          error: 'System configuration error. Please contact administrator.'
-        });
-      }
-
-      next(error);
-    }
-  }
-
-  /**
    * Request password reset - POST /api/auth/request-password-reset
    * Always returns 200 (security — don't reveal if email exists)
    */
@@ -264,10 +200,19 @@ class AuthController {
         });
       }
 
-      if (error.message === 'Refresh token has expired') {
+      // The service throws 'Refresh token expired' (this check used to expect
+      // 'Refresh token has expired', so expired tokens ended in a 500)
+      if (error.message === 'Refresh token expired') {
         return res.status(401).json({
           success: false,
           error: 'Refresh token has expired. Please log in again.'
+        });
+      }
+
+      if (error.message === 'User not found or inactive') {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid refresh token'
         });
       }
 
